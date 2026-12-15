@@ -58,11 +58,11 @@ export const HEARTBEAT_MS = 6 * 60 * 60 * 1000;
 const REDETECT_AFTER = 3;
 const STORE_VERSION = 1;
 
-/** The last characters of a serial, enough to tell devices apart in a log. */
 /** A reading worth publishing: the dongle may answer an empty stub. */
 const hasData = (reading) =>
   reading.power !== undefined || reading.status !== undefined || reading.yieldToday !== undefined;
 
+/** The last characters of a serial, enough to tell devices apart in a log. */
 export const tail = (serial) => `…${String(serial).slice(-4)}`;
 
 export class SolplanetHub {
@@ -94,6 +94,8 @@ export class SolplanetHub {
     this.runtime = new Map();
     /** The last inverter state seen: device external id → status key. */
     this.lastStatus = new Map();
+    /** Consecutive cycles an inverter was offline: device external id → count. */
+    this.offlineStreak = new Map();
     this.lastPolledAt = new Map();
     this.inFlight = new Map();
     this.timer = null;
@@ -349,7 +351,6 @@ export class SolplanetHub {
       }
     } catch (err) {
       runtime.answered = false;
-      runtime.failures = (runtime.failures ?? 0) + 1;
       runtime.error = err;
       const detail = err.message.startsWith(host) ? err.message : `${host}: ${err.message}`;
       this.issues.fail(dongle.id, `Dongle ${detail}`);
@@ -360,7 +361,6 @@ export class SolplanetHub {
       throw err;
     }
     runtime.refusals = 0;
-    runtime.failures = 0;
     runtime.answered = true;
     runtime.error = null;
     runtime.at = this.now();
@@ -382,11 +382,20 @@ export class SolplanetHub {
     // Past the list, a failed request only costs its own device this cycle:
     // what the other requests gave is kept (a refusal is a 404 before
     // sunrise, a timeout a dongle that hiccups).
+    let answered = 0;
+    let lost = null;
     const optional = async (what, endpoint) => {
       try {
-        return { answer: await get(endpoint) };
+        const answer = await get(endpoint);
+        answered += 1;
+        return { answer };
       } catch (err) {
         this.logger.debug(`${what}: ${err.message}`);
+        if (err instanceof DongleError) {
+          answered += 1;
+        } else {
+          lost ??= err;
+        }
         return { error: err };
       }
     };
@@ -434,6 +443,10 @@ export class SolplanetHub {
         // A timeout: do not freeze a fallback id, try again next cycle.
         meter = null;
       }
+    }
+    if (answered === 0 && lost) {
+      // The list answered, then nothing did: the dongle is gone, say it.
+      throw lost;
     }
     return { inverters, meter, meterInfo };
   }
@@ -558,9 +571,9 @@ export class SolplanetHub {
         // the dongle is not a state change), and never seeds the state: a
         // start at night does not fire "offline -> normal" in the morning
         // as if something had happened.
-        const runtime = this.runtime.get(dongle.id);
-        const settled =
-          status !== 'offline' || (previous !== undefined && (runtime?.failures ?? 0) !== 1);
+        const streak = status === 'offline' ? (this.offlineStreak.get(id) ?? 0) + 1 : 0;
+        this.offlineStreak.set(id, streak);
+        const settled = status !== 'offline' || (previous !== undefined && streak >= 2);
         if (status && settled && previous !== status) {
           this.lastStatus.set(id, status);
           changed = true;

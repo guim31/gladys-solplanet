@@ -293,7 +293,10 @@ donc pas calculée (V × A), seules tension et intensité sont publiées.
 **Nuit** (#100 de l'intégration HA) : avant le lever du soleil, certaines clés listent un onduleur
 fantôme (série d'un ancien onduleur, `model` et `msw` vides, `mty` 0) et répondent 404 sur ses
 données : il est ignoré (`parseInverterList`). Un onduleur listé mais en 404 est « hors ligne ».
-Statut de connexion resté vrai dès qu'un appareil est connu.
+Statut de connexion resté vrai dès qu'un appareil est connu. Le déclencheur ne passe à `offline`
+qu'après deux cycles hors ligne de suite (un raté isolé n'est pas un changement d'état), et un
+démarrage de nuit n'amorce pas l'état. Après la liste, une requête ratée ne coûte que son appareil ;
+si toutes ratent (clé à moitié morte), le cycle échoue et un avertissement part.
 
 **Identifiants** : `inverter:<série>`, `battery:<série de l'onduleur>`, `meter:<série du compteur>`
 ou, si la clé ne la donne pas (V1), la série du premier onduleur, figée dans `/data`. Jamais

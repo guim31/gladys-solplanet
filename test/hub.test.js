@@ -308,3 +308,24 @@ test('the connection test waits for a read already running', async (t) => {
   assert.equal(ack.success, true);
   assert.match(ack.data.message.en, /1 inverter\(s\)/);
 });
+
+test('one missed inverter answer is a hiccup; a dongle that stops after the list warns', async (t) => {
+  const world = await createWorld({ dongles: [{ fixture: THREE }], timeoutMs: 100 });
+  t.after(() => world.stop());
+  await createAll(world);
+  world.dongles[0].override(DATA, 404);
+  await world.hub.cycle({ force: true });
+  assert.equal(world.fake.sceneEvents.length, 0);
+  world.dongles[0].override(DATA, THREE.responses[DATA]);
+  await world.hub.cycle({ force: true });
+  assert.equal(world.fake.sceneEvents.length, 0);
+
+  const original = world.hub.client.get;
+  world.hub.client.get = (host, protocol, endpoint) =>
+    endpoint === 'getdev.cgi?device=2'
+      ? original(host, protocol, endpoint)
+      : Promise.reject(Object.assign(new Error('no answer'), { unreachable: true }));
+  await world.hub.cycle({ force: true });
+  assert.equal(world.hub.runtime.get(world.hub.config.dongles[0].id).answered, false);
+  world.hub.client.get = original;
+});
