@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
 ### Added
 
 - Solplanet (AISWEI) inverters read on the local network through the Solplanet
@@ -25,3 +27,6 @@ the notes of the version's GitHub Release.
 - Dashboard widget "Solar overview", scene trigger "Inverter state changed",
   scene action "Get the solar summary", and a "Test the connection" button.
 - Every text in English, French, German and Spanish.
+
+[Unreleased]: https://github.com/guim31/gladys-solplanet/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-solplanet/releases/tag/v1.0.0
