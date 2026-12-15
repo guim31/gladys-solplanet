@@ -59,6 +59,10 @@ const REDETECT_AFTER = 3;
 const STORE_VERSION = 1;
 
 /** The last characters of a serial, enough to tell devices apart in a log. */
+/** A reading worth publishing: the dongle may answer an empty stub. */
+const hasData = (reading) =>
+  reading.power !== undefined || reading.status !== undefined || reading.yieldToday !== undefined;
+
 export const tail = (serial) => `…${String(serial).slice(-4)}`;
 
 export class SolplanetHub {
@@ -345,6 +349,7 @@ export class SolplanetHub {
       }
     } catch (err) {
       runtime.answered = false;
+      runtime.failures = (runtime.failures ?? 0) + 1;
       runtime.error = err;
       const detail = err.message.startsWith(host) ? err.message : `${host}: ${err.message}`;
       this.issues.fail(dongle.id, `Dongle ${detail}`);
@@ -355,6 +360,7 @@ export class SolplanetHub {
       throw err;
     }
     runtime.refusals = 0;
+    runtime.failures = 0;
     runtime.answered = true;
     runtime.error = null;
     runtime.at = this.now();
@@ -373,47 +379,61 @@ export class SolplanetHub {
     const get = (endpoint) => this.client.get(host, protocol, endpoint);
     const listed = parseInverterList(await get(endpoints.inverters));
     const inverters = [];
+    // Past the list, a failed request only costs its own device this cycle:
+    // what the other requests gave is kept (a refusal is a 404 before
+    // sunrise, a timeout a dongle that hiccups).
+    const optional = async (what, endpoint) => {
+      try {
+        return { answer: await get(endpoint) };
+      } catch (err) {
+        this.logger.debug(`${what}: ${err.message}`);
+        return { error: err };
+      }
+    };
     for (const entry of listed) {
       let reading = null;
       let battery = null;
-      try {
-        reading = decodeInverter(await get(endpoints.inverter(entry.serial)));
-      } catch (err) {
-        if (!(err instanceof DongleError)) {
-          throw err;
+      const data = await optional(
+        `Inverter ${tail(entry.serial)}`,
+        endpoints.inverter(entry.serial),
+      );
+      if (data.answer) {
+        const decoded = decodeInverter(data.answer);
+        // An answer without power, state nor production is not a reading.
+        if (hasData(decoded)) {
+          reading = decoded;
         }
-        // Listed but no data (404 before sunrise): the inverter sleeps.
-        this.logger.debug(`Inverter ${tail(entry.serial)}: ${err.message}`);
       }
       if (reading && entry.storage && endpoints.battery) {
-        try {
-          const decoded = decodeBattery(await get(endpoints.battery(entry.serial)));
-          if (decoded.soc !== undefined) {
-            battery = decoded;
-            reading.pvPower = decoded.pvPower;
-          }
-        } catch (err) {
-          if (!(err instanceof DongleError)) {
-            throw err;
-          }
-          this.logger.debug(`Battery ${tail(entry.serial)}: ${err.message}`);
+        const answer = await optional(
+          `Battery ${tail(entry.serial)}`,
+          endpoints.battery(entry.serial),
+        );
+        const decoded = answer.answer ? decodeBattery(answer.answer) : null;
+        if (decoded?.soc !== undefined) {
+          battery = decoded;
+          reading.pvPower = decoded.pvPower;
         }
       }
       inverters.push({ entry, reading, battery });
     }
     let meter = null;
     let meterInfo;
-    try {
-      meter = decodeMeter(await get(endpoints.meter));
-      if (meter && !this.records.get(dongle.id)?.meter) {
-        meterInfo = parseMeterInfo(await get(endpoints.meterInfo).catch(() => ({})));
+    const meterAnswer = await optional(`Dongle ${host}: meter`, endpoints.meter);
+    if (meterAnswer.answer) {
+      meter = decodeMeter(meterAnswer.answer);
+    }
+    if (meter && !this.records.get(dongle.id)?.meter) {
+      const info = await optional(`Dongle ${host}: meter info`, endpoints.meterInfo);
+      if (info.answer) {
+        meterInfo = parseMeterInfo(info.answer);
+      } else if (info.error instanceof DongleError) {
+        // A definite refusal: the dongle does not tell the meter's serial.
+        meterInfo = { serial: null, name: null };
+      } else {
+        // A timeout: do not freeze a fallback id, try again next cycle.
+        meter = null;
       }
-    } catch (err) {
-      if (!(err instanceof DongleError)) {
-        throw err;
-      }
-      // No meter on this dongle (404, or not JSON).
-      this.logger.debug(`Dongle ${host}: no meter (${err.message})`);
     }
     return { inverters, meter, meterInfo };
   }
@@ -481,7 +501,9 @@ export class SolplanetHub {
       if (!record.meter) {
         // The meter's own serial when the dongle tells it, else the first
         // inverter's: kept in /data, so it never changes afterwards.
-        const platformId = meterInfo?.serial ?? Object.keys(record.inverters)[0];
+        const platformId = meterInfo
+          ? (meterInfo.serial ?? Object.keys(record.inverters)[0])
+          : null;
         if (platformId) {
           record.meter = { platformId, name: meterInfo?.name ?? null };
           this.logger.info(`Found the energy meter ${tail(platformId)} on ${dongle.address.host}`);
@@ -532,7 +554,14 @@ export class SolplanetHub {
       if (unit.kind === 'inverter') {
         const status = unit.online ? unit.reading?.status : 'offline';
         const previous = this.lastStatus.get(id);
-        if (status && previous !== status) {
+        // Offline is believed after two failed cycles in a row (one hiccup of
+        // the dongle is not a state change), and never seeds the state: a
+        // start at night does not fire "offline -> normal" in the morning
+        // as if something had happened.
+        const runtime = this.runtime.get(dongle.id);
+        const settled =
+          status !== 'offline' || (previous !== undefined && (runtime?.failures ?? 0) !== 1);
+        if (status && settled && previous !== status) {
           this.lastStatus.set(id, status);
           changed = true;
           if (previous && this.isCreated(unit)) {
@@ -662,6 +691,8 @@ export class SolplanetHub {
     const lines = [];
     let answered = 0;
     for (const dongle of dongles) {
+      // A read already running keeps the protocol it started with: let it end.
+      await this.inFlight.get(dongle.id)?.catch(() => {});
       const record = this.records.get(dongle.id);
       if (record) {
         // A real test: the dongle may have changed protocol.
@@ -698,7 +729,10 @@ export class SolplanetHub {
       if (error) {
         return `${host}: ${(error instanceof DongleError ? TEXT.refused : TEXT.unreachable)[language]}`;
       }
-      const protocol = record.protocol;
+      const protocol = record?.protocol;
+      if (!protocol) {
+        return `${host}: ${TEXT.unreachable[language]}`;
+      }
       const via = `API ${protocol.api}, ${protocol.scheme}:${protocol.port}`;
       const serials = Object.keys(record.inverters ?? {});
       const awake = serials.filter((s) => runtime.readings[`inverter:${s}`]?.online);

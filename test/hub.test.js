@@ -117,6 +117,10 @@ test('night: the dongle stops answering, devices offline, trigger fired; morning
     world.hub.config.dongles[0].address.port;
   await world.hub.cycle({ force: true });
   assert.equal(world.fake.lastState(featureId(g, 'inverter', INV, 'online')), 0);
+  assert.equal(world.fake.lastState(featureId(g, 'inverter', INV, 'power')), 0, 'no stale power');
+  // One failed cycle is a hiccup: no scene event yet.
+  assert.equal(world.fake.sceneEvents.length, 0);
+  await world.hub.cycle({ force: true });
   assert.equal(world.fake.lastState(featureId(g, 'inverter', INV, 'status')), 'Hors ligne');
   const offline = world.fake.transports.filter((tr) => tr.transport === 'unreachable');
   assert.equal(offline.length, 2, 'inverter and meter unreachable');
@@ -250,4 +254,57 @@ test('a new configuration reads the new dongle', async (t) => {
   assert.equal(world.fake.discoveredDevices.length, 2);
   assert.ok(world.fake.discoveredDevices.every((d) => d.external_id.includes('AL00TESTV1000004')));
   assert.equal(world.fake.discoveredDevices[0].features[0].name, 'Production power');
+});
+
+test('a zero-filled meter stub is not a meter; a meter info timeout freezes no id', async (t) => {
+  const stub = { flg: 0, tim: '', pac: 0, itd: 0, otd: 0, iet: 0, oet: 0, enb: 1 };
+  const world = await createWorld({ dongles: [{ fixture: THREE }] });
+  t.after(() => world.stop());
+  assert.ok(world.fake.discoveredDevices.some((d) => d.external_id.includes('EASTRONTEST00001')));
+
+  const other = await createWorld({ dongles: [{ fixture: HYBRID }] });
+  t.after(() => other.stop());
+  other.dongles[0].override('getdevdata.cgi?device=3', stub);
+  await other.hub.cycle({ force: true });
+  assert.ok(!other.fake.discoveredDevices.some((d) => d.external_id.includes(':meter:')));
+
+  // The meter answers but its info times out: no meter this cycle, the real
+  // serial once the info answers.
+  const slow = await createWorld({ dongles: [{ fixture: THREE }], timeoutMs: 100 });
+  t.after(() => slow.stop());
+  const id = slow.hub.config.dongles[0].id;
+  slow.hub.records.get(id).meter = null;
+  slow.dongles[0].state.delayMs = 0;
+  const original = slow.hub.client.get;
+  slow.hub.client.get = (host, protocol, endpoint) =>
+    endpoint === 'getdev.cgi?device=3'
+      ? Promise.reject(Object.assign(new Error('timeout'), { unreachable: true }))
+      : original(host, protocol, endpoint);
+  await slow.hub.cycle({ force: true });
+  assert.equal(slow.hub.records.get(id).meter, null);
+  slow.hub.client.get = original;
+  await slow.hub.cycle({ force: true });
+  assert.equal(slow.hub.records.get(id).meter.platformId, 'EASTRONTEST00001');
+});
+
+test('a start while the inverter sleeps fires nothing at sunrise', async (t) => {
+  const world = await createWorld({ dongles: [{ fixture: THREE }], connect: false });
+  t.after(() => world.stop());
+  world.dongles[0].override(DATA, 404);
+  await world.gladys.connect();
+  await world.app.ready;
+  world.dongles[0].override(DATA, THREE.responses[DATA]);
+  await world.hub.cycle({ force: true });
+  assert.equal(world.fake.sceneEvents.length, 0);
+});
+
+test('the connection test waits for a read already running', async (t) => {
+  const world = await createWorld({ dongles: [{ fixture: THREE }] });
+  t.after(() => world.stop());
+  world.dongles[0].state.delayMs = 30;
+  const running = world.hub.cycle({ force: true });
+  const ack = await world.fake.action('test_connection', {});
+  await running;
+  assert.equal(ack.success, true);
+  assert.match(ack.data.message.en, /1 inverter\(s\)/);
 });

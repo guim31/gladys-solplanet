@@ -41,6 +41,8 @@ export function scaled(raw, scale = 1, markers = []) {
   return Number((value * scale).toFixed(decimals));
 }
 
+const positive = (value) => (value === undefined ? undefined : Math.max(0, value));
+
 const SERIAL = /^[A-Za-z0-9_-]{4,40}$/;
 
 /**
@@ -61,7 +63,7 @@ export function parseInverterList(answer) {
     }
     const model = typeof entry.model === 'string' ? entry.model.trim() : '';
     const firmware = typeof entry.msw === 'string' ? entry.msw.trim() : '';
-    if (entry.model === '' && firmware === '' && !entry.mty) {
+    if (entry.model === '' && firmware === '' && !Number(entry.mty)) {
       continue;
     }
     seen.add(serial);
@@ -88,7 +90,8 @@ export function decodeInverter(answer) {
   }));
   const error = scaled(answer?.err, 1, [U16]);
   return {
-    power: scaled(answer?.pac, 1, [U32, S32_MAX, S32_MIN]),
+    // A few negative watts at night (own consumption): no production.
+    power: positive(scaled(answer?.pac, 1, [U32, S32_MAX, S32_MIN])),
     yieldToday: scaled(answer?.etd, 0.1, [U32]),
     yieldTotal: scaled(answer?.eto, 0.1, [U32]),
     temperature: scaled(answer?.tmp, 0.1, [S16_MIN, S16_MAX, U16]),
@@ -129,11 +132,20 @@ export function decodeBattery(answer) {
  * the dongle has no meter (no power, or the meter disabled).
  */
 export function decodeMeter(answer) {
-  if (!answer || typeof answer !== 'object' || answer.enb === 0) {
+  if (!answer || typeof answer !== 'object' || Number(answer.enb) === 0) {
     return null;
   }
   const gridPower = scaled(answer.pac, 1, [U32, S32_MAX, S32_MIN]);
   if (gridPower === undefined) {
+    return null;
+  }
+  // A dongle without meter may answer a zero-filled stub: a real meter has a
+  // timestamp or a non-zero value (same check as the maintained HA fork).
+  const timed = typeof answer.tim === 'string' && answer.tim.trim() !== '';
+  const anyValue = ['pac', 'itd', 'otd', 'iet', 'oet'].some(
+    (key) => Number(answer[key]) !== 0 && answer[key] !== undefined,
+  );
+  if (!timed && !anyValue) {
     return null;
   }
   return {

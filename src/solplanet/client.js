@@ -231,6 +231,15 @@ function httpGet(url, { scheme, timeoutMs }) {
         response.on('error', (err) => reject(new UnreachableError(`${host}: ${err.message}`)));
       },
     );
+    // `timeout` is an idle timeout: a dongle trickling bytes would keep the
+    // request, and the queue of the dongle, alive forever. A hard deadline too.
+    const deadline = setTimeout(() => {
+      request.destroy(
+        new UnreachableError(`${host}: no complete answer within ${(timeoutMs * 2) / 1000} s`),
+      );
+    }, timeoutMs * 2);
+    deadline.unref?.();
+    request.on('close', () => clearTimeout(deadline));
     request.on('timeout', () => {
       request.destroy(new UnreachableError(`${host}: no answer within ${timeoutMs / 1000} s`));
     });

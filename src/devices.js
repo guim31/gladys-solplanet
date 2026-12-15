@@ -73,7 +73,11 @@ export function capabilitiesOf(kind, reading) {
   const has = (key) => reading?.[key] !== undefined;
   if (kind === 'inverter') {
     return {
-      inputs: reading?.inputs?.length ?? 0,
+      // Inputs up to the last one with a voltage (a stub answers none).
+      inputs: (reading?.inputs ?? []).reduce(
+        (count, input, index) => (input.voltage === undefined ? count : index + 1),
+        0,
+      ),
       temperature: has('temperature'),
       status: has('status'),
       pvPower: has('pvPower'),
@@ -408,6 +412,10 @@ export function statesOf(gladys, unit, reading, { online, language, lastIndex = 
     push(FEATURE.ONLINE, online ? 1 : 0);
     if (!online) {
       pushText(FEATURE.STATUS, statusLabel('offline', language));
+      // A sleeping inverter produces nothing: the tiles and curves must not
+      // keep the last value of the evening until sunrise.
+      push(FEATURE.POWER, 0);
+      push(FEATURE.PV_POWER, 0);
     }
   }
   if (!reading || !online) {

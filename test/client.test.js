@@ -109,3 +109,22 @@ test('an HTTP error carries its status, and raw control characters are tolerated
   );
   assert.deepEqual(parseBody('{"model":"ASW\u0001 5000"}\n'), { model: 'ASW  5000' });
 });
+
+test('a dongle trickling bytes is cut at the hard deadline', async (t) => {
+  const { createServer } = await import('node:http');
+  const server = createServer((req, res) => {
+    res.writeHead(200);
+    const timer = setInterval(() => res.write(' '), 20);
+    res.on('close', () => clearInterval(timer));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.closeAllConnections?.();
+    server.close();
+  });
+  const client = createDongleClient({ timeoutMs: 100 });
+  await assert.rejects(
+    client.get('127.0.0.1', { scheme: 'http', port: server.address().port }, 'invinfo.cgi'),
+    (err) => err instanceof UnreachableError && /no complete answer/.test(err.message),
+  );
+});

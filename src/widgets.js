@@ -75,7 +75,9 @@ function nameOf(hub, unit) {
 export function buildContent(hub, inverter, { language, showChart = true, showStatus = true }) {
   const gladys = hub.gladys;
   const ids = deviceIds(gladys, 'inverter', inverter.platformId);
-  const units = hub.unitsOf(inverter.dongleId);
+  // Only the devices added to Gladys: a tile bound to a feature Gladys does
+  // not know stays empty.
+  const units = hub.unitsOf(inverter.dongleId).filter((unit) => hub.isCreated(unit));
   const battery = units.find(
     (unit) => unit.kind === 'battery' && unit.platformId === inverter.platformId,
   );

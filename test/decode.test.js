@@ -90,6 +90,9 @@ test('the meter: signed grid power, kWh counters, absent or disabled meter', () 
   });
   assert.equal(decodeMeter({ pac: 10, enb: 0 }), null);
   assert.equal(decodeMeter({ flg: 0 }), null);
+  assert.equal(decodeMeter({ tim: '', pac: 0, iet: 0, oet: 0, enb: '1' }), null, 'stub');
+  assert.equal(decodeMeter({ pac: 10, enb: '0' }), null);
+  assert.equal(decodeInverter({ pac: -5 }).power, 0);
   assert.equal(decodeMeter(null), null);
   assert.deepEqual(parseMeterInfo(THREE['getdev.cgi?device=3']), {
     serial: 'EASTRONTEST00001',
