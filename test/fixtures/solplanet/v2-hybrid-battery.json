@@ -1,0 +1,76 @@
+{
+  "description": "V2 dongle, single-phase hybrid inverter (model type 11) with a battery, no meter. Field names, scales and markers from the dataclasses of home-assistant-solplanet (MIT); values made up within real ranges, serial invented. Unused PV input reported as 0, battery registers without value as 65535.",
+  "api": "v2",
+  "responses": {
+    "getdev.cgi?device=2": {
+      "inv": [
+        {
+          "isn": "BE00TESTHY000002",
+          "add": 3,
+          "safety": 70,
+          "rate": 5000,
+          "msw": "V610-03043-01",
+          "ssw": "V610-60009-00",
+          "tsw": "",
+          "pac": 2150,
+          "etd": 124,
+          "eto": 45210,
+          "err": 0,
+          "cmv": "V2.2.0",
+          "mty": 11,
+          "model": "ASW5000H-S2"
+        }
+      ],
+      "num": 1
+    },
+    "getdevdata.cgi?device=2&sn=BE00TESTHY000002": {
+      "flg": 1,
+      "tim": "20260615121500",
+      "tmp": 412,
+      "fac": 5001,
+      "pac": 2150,
+      "sac": 2160,
+      "qac": 35,
+      "eto": 45210,
+      "etd": 124,
+      "hto": 7120,
+      "pf": 99,
+      "err": 0,
+      "vac": [2351],
+      "iac": [92],
+      "vpv": [3854, 0],
+      "ipv": [809, 0],
+      "str": [],
+      "stu": 1
+    },
+    "getdevdata.cgi?device=4&sn=BE00TESTHY000002": {
+      "flg": 1,
+      "tim": "20260615121500",
+      "ppv": 3120,
+      "etdpv": 141,
+      "etopv": 51230,
+      "cst": 10,
+      "bst": 2,
+      "eb1": 65535,
+      "eb2": 65535,
+      "eb3": 65535,
+      "eb4": 65535,
+      "wb1": 65535,
+      "wb2": 65535,
+      "wb3": 65535,
+      "wb4": 65535,
+      "vb": 5210,
+      "cb": 188,
+      "pb": 980,
+      "tb": 251,
+      "soc": 64,
+      "soh": 100,
+      "cli": 500,
+      "clo": 500,
+      "ebi": 15230,
+      "ebo": 14010,
+      "eaci": 120,
+      "eaco": 0
+    }
+  }
+}

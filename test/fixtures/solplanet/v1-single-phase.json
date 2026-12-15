@@ -1,0 +1,71 @@
+{
+  "description": "V1 dongle (invinfo.cgi / invdata.cgi / emeter.cgi / pwrlim.cgi), single-phase inverter and a meter without serial. Same field names as V2 (home-assistant-solplanet, MIT); meter settings from home-assistant-solplanet#67; values made up, serial invented.",
+  "api": "v1",
+  "responses": {
+    "invinfo.cgi": {
+      "inv": [
+        {
+          "isn": "AL00TESTV1000004",
+          "add": 3,
+          "safety": 70,
+          "rate": 3000,
+          "msw": "V530-01005-02",
+          "ssw": "",
+          "tsw": "",
+          "pac": 1210,
+          "etd": 87,
+          "eto": 98120,
+          "err": 0,
+          "cmv": "V1.6.3",
+          "mty": 2,
+          "model": "ASW3000-S"
+        }
+      ],
+      "num": 1
+    },
+    "invdata.cgi?sn=AL00TESTV1000004": {
+      "flg": 1,
+      "tim": "20260512140100",
+      "tmp": 385,
+      "fac": 4998,
+      "pac": 1210,
+      "sac": 1215,
+      "qac": 10,
+      "eto": 98120,
+      "etd": 87,
+      "hto": 21010,
+      "pf": 100,
+      "err": 0,
+      "vac": [2322],
+      "iac": [52],
+      "vpv": [3105, 2980],
+      "ipv": [205, 198],
+      "str": [],
+      "stu": 1
+    },
+    "emeter.cgi": {
+      "flg": 1,
+      "tim": "",
+      "pac": 412,
+      "itd": 312,
+      "otd": 145,
+      "iet": 23011,
+      "oet": 8710,
+      "mod": 1,
+      "enb": 1
+    },
+    "pwrlim.cgi": {
+      "mod": 1,
+      "enb": 1,
+      "exp_m": 0,
+      "regulate": 5,
+      "enb_PF": 5,
+      "target_PF": 0,
+      "abs": 0,
+      "abs_offset": 0,
+      "total_pac": 0,
+      "total_fac": 12000,
+      "meter_pac": 2225
+    }
+  }
+}

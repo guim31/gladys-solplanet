@@ -1,0 +1,30 @@
+{
+  "description": "V2 dongle before sunrise: the list holds a placeholder (serial of a former inverter, no model, no firmware, model type 0) and the data endpoints answer 404. Answer from home-assistant-solplanet#100 (MIT); serial invented.",
+  "api": "v2",
+  "responses": {
+    "getdev.cgi?device=2": {
+      "inv": [
+        {
+          "isn": "RG00TESTOLD00003",
+          "add": 3,
+          "safety": 0,
+          "rate": 0,
+          "msw": "",
+          "msw2": "",
+          "ssw": "",
+          "tsw": "",
+          "pac": 0,
+          "etd": 0,
+          "eto": 0,
+          "err": 0,
+          "cmv": "",
+          "mty": 0,
+          "typ": -48,
+          "afci": "",
+          "model": ""
+        }
+      ],
+      "num": 1
+    }
+  }
+}

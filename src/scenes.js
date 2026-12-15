@@ -1,41 +1,76 @@
 // -----------------------------------------------------------------------------
-// Scene actions (SDK v0.14+, Gladys 5.1+).
+// Scene actions (manifest `scene_actions`, Gladys 5.1+).
 //
-// A scene action is an OPERATION a scene author places in a scene, with
-// parameters and a result: "identify this device", "take a snapshot", "clean
-// these rooms". Each one is declared in the manifest `scene_actions` field
-// (key, label, `fields` in the config_schema grammar, scalar `outputs`) and
-// handled here, keyed by that same `key`; index.js registers every entry with
-// `gladys.onSceneAction(key, ...)`.
+// `get_solar_summary`: the last reading of an inverter (with its battery and
+// the meter of its dongle) as scene variables, and a ready-made sentence in
+// the language of the configuration — for "every evening at 21:00, send me
+// today's production" — without a single extra call to the dongle.
+// A scene action does not receive the user's language: the sentence follows
+// the `language` field of the configuration.
 //
-// Scene TRIGGERS are the other direction ("this happened"): they are fired by
-// the device that observes the event, see src/devices/motionSensor.js.
-//
-// The rules that matter:
-//   - `fields` arrive RESOLVED: scene variables substituted, defaults applied,
-//     validated by the core; a `"source": "devices"` field is the chosen
-//     device external_id;
-//   - resolve an object of the declared `outputs` (scalars only), readable by
-//     the following actions of the scene, or `undefined` for none. Keys not
-//     declared in the manifest are dropped by the core;
-//   - throwing fails THIS action only: the scene logs it and continues. A
-//     scene action is never a condition: return an output and let the scene
-//     author gate on it;
-//   - never fire a scene event as a consequence of a received action: a scene
-//     bound to that event would loop through the integration.
+// The trigger `inverter_status_changed` is fired by the hub (src/hub.js) on
+// each change of the inverter state (normal, fault, offline...): a text state
+// Gladys cannot trigger a scene on by itself.
 // -----------------------------------------------------------------------------
 
-import { createLogger } from '@gladysassistant/integration-sdk';
-import { signalDevice } from './devices/index.js';
+import { ActionFailure, TEXT, formatEnergy, formatPower } from './i18n.js';
+import { IDLE_W, resolveInverter } from './widgets.js';
 
-const logger = createLogger({ name: 'scenes' });
+export const SUMMARY_ACTION = 'get_solar_summary';
+
+/** The figures of an inverter's system, from the last readings. */
+export function summaryOf(hub, inverter) {
+  const units = hub.unitsOf(inverter.dongleId);
+  const battery = units.find(
+    (unit) => unit.kind === 'battery' && unit.platformId === inverter.platformId,
+  );
+  const meter = units.find((unit) => unit.kind === 'meter');
+  const online = Boolean(inverter.online);
+  return {
+    online,
+    power: online ? (inverter.reading.power ?? 0) : 0,
+    yieldToday: inverter.reading.yieldToday ?? 0,
+    gridPower: meter?.online ? (meter.reading?.gridPower ?? null) : null,
+    batteryLevel: battery?.reading?.soc ?? null,
+  };
+}
+
+/** The sentence of a summary, in a language. */
+export function summaryText(summary, language) {
+  const parts = {
+    power: formatPower(summary.power, language),
+    today: formatEnergy(summary.yieldToday, language),
+  };
+  if (typeof summary.gridPower === 'number') {
+    const grid = summary.gridPower;
+    parts.grid =
+      Math.abs(grid) < IDLE_W
+        ? TEXT.balanced[language].toLowerCase()
+        : `${(grid < 0 ? TEXT.exporting : TEXT.importing)[language].toLowerCase()} ${formatPower(grid, language)}`;
+  }
+  if (typeof summary.batteryLevel === 'number') {
+    parts.battery = `${Math.round(summary.batteryLevel)} %`;
+  }
+  return TEXT.summary[language](parts);
+}
 
 export const SCENE_ACTIONS = {
-  // The ack is awaited under the action's `timeout_seconds` (15 s in the
-  // manifest), counted from the moment the scene reaches the action.
-  async identify_device(gladys, { fields, config }) {
-    logger.info(`Scene action identify_device <- ${fields.device}`);
-    const signalled = await signalDevice(gladys, fields.device, config);
-    return { signalled };
+  async [SUMMARY_ACTION](hub, { fields }) {
+    const inverter = fields?.device ? resolveInverter(hub, { device: fields.device }) : undefined;
+    if (!inverter) {
+      throw new ActionFailure(TEXT.unknownInverter);
+    }
+    if (!inverter.reading) {
+      throw new ActionFailure(TEXT.noReading);
+    }
+    const summary = summaryOf(hub, inverter);
+    return {
+      summary: summaryText(summary, hub.config.language),
+      online: summary.online,
+      power: summary.power,
+      yield_today: summary.yieldToday,
+      grid_power: summary.gridPower ?? 0,
+      battery_level: summary.batteryLevel ?? 0,
+    };
   },
 };
