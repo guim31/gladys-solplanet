@@ -1,0 +1,82 @@
+{
+  "description": "V2 dongle, three-phase grid-tie inverter (4 PV inputs) and an EASTRON SDM230 meter. Inverter data from home-assistant-solplanet#89, meter answers from home-assistant-solplanet#12 (MIT); serials invented, inverter list rebuilt around them.",
+  "api": "v2",
+  "responses": {
+    "getdev.cgi?device=2": {
+      "inv": [
+        {
+          "isn": "AL00TEST3P000001",
+          "add": 3,
+          "safety": 70,
+          "rate": 6000,
+          "msw": "V610-01061-08",
+          "ssw": "V610-60032-03",
+          "tsw": "",
+          "pac": 2878,
+          "etd": 550,
+          "eto": 35539,
+          "err": 0,
+          "cmv": "V2.1.1",
+          "mty": 4,
+          "model": "ASW6000-T2"
+        }
+      ],
+      "num": 1
+    },
+    "getdevdata.cgi?device=2&sn=AL00TEST3P000001": {
+      "flg": 1,
+      "tim": "20260624221522",
+      "tmp": 404,
+      "fac": 4995,
+      "pac": 2878,
+      "sac": 2878,
+      "qac": 1,
+      "eto": 35539,
+      "etd": 550,
+      "hto": 4310,
+      "pf": 100,
+      "err": 0,
+      "vac": [2339, 2324, 2342],
+      "iac": [48, 48, 48],
+      "vpv": [1702, 1605, 1653, 4261],
+      "ipv": [3, 1, 1, 1],
+      "str": [1, 0, 2, 0, 1, 0, 3, 0],
+      "stu": 1,
+      "pac1": 960,
+      "qac1": 0,
+      "pac2": 961,
+      "qac2": 0,
+      "pac3": 956,
+      "qac3": 0
+    },
+    "getdevdata.cgi?device=3": {
+      "flg": 1,
+      "tim": "",
+      "pac": -381,
+      "itd": 0,
+      "otd": 0,
+      "iet": 15546,
+      "oet": 13413,
+      "mod": 2,
+      "enb": 1
+    },
+    "getdev.cgi?device=3": {
+      "mod": 2,
+      "enb": 1,
+      "exp_m": 0,
+      "regulate": 5,
+      "enb_PF": 0,
+      "target_PF": 0,
+      "total_pac": 1056,
+      "total_fac": 6000,
+      "meter_pac": 18,
+      "sn": "EASTRONTEST00001",
+      "manufactory": "EASTRON",
+      "type": "1",
+      "name": "SDM230",
+      "model": 2,
+      "abs": 0,
+      "offset": 0
+    }
+  }
+}

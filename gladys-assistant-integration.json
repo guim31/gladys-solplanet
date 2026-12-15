@@ -1,177 +1,486 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Solplanet",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Solplanet (AISWEI) inverters over the local dongle: solar production, battery, grid meter.",
+    "fr": "Onduleurs Solplanet (AISWEI) par la clé en local : production solaire, batterie, compteur réseau.",
+    "de": "Solplanet-Wechselrichter (AISWEI) über den lokalen Dongle: Solarproduktion, Batterie, Netzzähler.",
+    "es": "Inversores Solplanet (AISWEI) mediante el dongle local: producción solar, batería, contador de red."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/guim31/gladys-solplanet:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-solplanet/main/cover.png",
+  "categories": ["energy"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Local connection",
+        "fr": "Connexion locale",
+        "de": "Lokale Verbindung",
+        "es": "Conexión local"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Gladys reads the inverters through the Solplanet Wi-Fi or LAN dongle, on the local network, without the cloud. Give the dongle a fixed IP address in your router. Read only: nothing is ever changed on the inverter.",
+        "fr": "Gladys lit les onduleurs par la clé Wi-Fi ou LAN Solplanet, sur le réseau local, sans le cloud. Donnez à la clé une adresse IP fixe dans votre box. Lecture seule : rien n'est jamais modifié sur l'onduleur.",
+        "de": "Gladys liest die Wechselrichter über den Solplanet-WLAN- oder LAN-Dongle im lokalen Netzwerk, ohne Cloud. Gib dem Dongle in deinem Router eine feste IP-Adresse. Nur lesend: Am Wechselrichter wird nie etwas geändert.",
+        "es": "Gladys lee los inversores a través del dongle Wi-Fi o LAN de Solplanet, en la red local, sin la nube. Asigne al dongle una dirección IP fija en su router. Solo lectura: nunca se modifica nada en el inversor."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://github.com/guim31/gladys-solplanet/blob/main/docs/en.md",
+          "label": {
+            "en": "Setup guide",
+            "fr": "Guide d'installation",
+            "de": "Installationsanleitung",
+            "es": "Guía de instalación"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "hosts",
+      "type": "string",
+      "label": {
+        "en": "Dongle IP address",
+        "fr": "Adresse IP de la clé",
+        "de": "IP-Adresse des Dongles",
+        "es": "Dirección IP del dongle"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
-    },
-    {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
       "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+        "en": "Only the address: the integration finds the port (443 or 8484) by itself. Several dongles: separate them with commas.",
+        "fr": "L'adresse seule : l'intégration trouve le port (443 ou 8484) toute seule. Plusieurs clés : séparez-les par des virgules.",
+        "de": "Nur die Adresse: Die Integration findet den Port (443 oder 8484) selbst. Mehrere Dongles: durch Kommas trennen.",
+        "es": "Solo la dirección: la integración encuentra el puerto (443 u 8484) por sí misma. Varios dongles: sepárelos con comas."
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "placeholder": {
+        "en": "e.g. 192.0.2.10",
+        "fr": "ex. 192.0.2.10",
+        "de": "z. B. 192.0.2.10",
+        "es": "p. ej. 192.0.2.10"
+      },
       "required": false,
-      "default": "celsius",
+      "default": ""
+    },
+    {
+      "key": "interval",
+      "type": "select",
+      "label": {
+        "en": "Refresh",
+        "fr": "Rafraîchissement",
+        "de": "Aktualisierung",
+        "es": "Actualización"
+      },
+      "description": {
+        "en": "The dongle is small and the Solplanet app reads it too: 60 s is what Solplanet users recommend.",
+        "fr": "La clé est petite et l'application Solplanet la lit aussi : 60 s est la cadence conseillée.",
+        "de": "Der Dongle ist klein und die Solplanet-App liest ihn auch: 60 s ist der empfohlene Takt.",
+        "es": "El dongle es pequeño y la aplicación Solplanet también lo lee: 60 s es la cadencia recomendada."
+      },
+      "required": false,
+      "default": "60",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "30",
+          "label": {
+            "en": "Every 30 s",
+            "fr": "Toutes les 30 s",
+            "de": "Alle 30 s",
+            "es": "Cada 30 s"
+          }
+        },
+        {
+          "value": "60",
+          "label": {
+            "en": "Every minute",
+            "fr": "Toutes les minutes",
+            "de": "Jede Minute",
+            "es": "Cada minuto"
+          }
+        },
+        {
+          "value": "120",
+          "label": {
+            "en": "Every 2 min",
+            "fr": "Toutes les 2 min",
+            "de": "Alle 2 min",
+            "es": "Cada 2 min"
+          }
+        },
+        {
+          "value": "300",
+          "label": {
+            "en": "Every 5 min",
+            "fr": "Toutes les 5 min",
+            "de": "Alle 5 min",
+            "es": "Cada 5 min"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "display",
+      "type": "section",
+      "label": {
+        "en": "Display",
+        "fr": "Affichage",
+        "de": "Anzeige",
+        "es": "Visualización"
+      }
+    },
+    {
+      "key": "language",
+      "type": "select",
+      "label": {
+        "en": "Language of the texts",
+        "fr": "Langue des textes",
+        "de": "Sprache der Texte",
+        "es": "Idioma de los textos"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "Device and feature names (set when the device is added), inverter state and scene texts.",
+        "fr": "Noms des appareils et fonctionnalités (fixés à l'ajout de l'appareil), état de l'onduleur et textes des scènes.",
+        "de": "Namen der Geräte und Funktionen (beim Hinzufügen festgelegt), Wechselrichterzustand und Szenentexte.",
+        "es": "Nombres de los dispositivos y funciones (fijados al añadirlos), estado del inversor y textos de las escenas."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "fr",
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "English",
+            "de": "English",
+            "es": "English"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "Français",
+            "fr": "Français",
+            "de": "Français",
+            "es": "Français"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "Deutsch",
+            "fr": "Deutsch",
+            "de": "Deutsch",
+            "es": "Deutsch"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Español",
+            "fr": "Español",
+            "de": "Español",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
+      "description": {
+        "en": "Reads every dongle now and tells, for each one, the protocol found and the inverters, battery and meter it serves.",
+        "fr": "Lit chaque clé maintenant et indique, pour chacune, le protocole trouvé et les onduleurs, batterie et compteur qu'elle sert.",
+        "de": "Liest jetzt jeden Dongle und zeigt für jeden das gefundene Protokoll und die Wechselrichter, Batterie und Zähler dahinter.",
+        "es": "Lee ahora cada dongle e indica, para cada uno, el protocolo encontrado y los inversores, batería y contador que sirve."
+      },
+      "timeout_seconds": 120
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "inverter_status_changed",
+      "label": {
+        "en": "Inverter state changed",
+        "fr": "L'état de l'onduleur a changé",
+        "de": "Wechselrichterzustand geändert",
+        "es": "El estado del inversor ha cambiado"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "The inverter goes to another state: fault, back to normal, offline at night...",
+        "fr": "L'onduleur passe dans un autre état : défaut, retour à la normale, hors ligne la nuit...",
+        "de": "Der Wechselrichter wechselt den Zustand: Fehler, zurück zu normal, nachts offline...",
+        "es": "El inversor pasa a otro estado: fallo, vuelta a la normalidad, sin conexión por la noche..."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Inverter",
+            "fr": "Onduleur",
+            "de": "Wechselrichter",
+            "es": "Inversor"
+          }
         },
         {
-          "key": "target",
+          "key": "status",
           "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "New state",
+            "fr": "Nouvel état",
+            "de": "Neuer Zustand",
+            "es": "Nuevo estado"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "waiting",
+              "label": {
+                "en": "Waiting",
+                "fr": "En attente",
+                "de": "Wartet",
+                "es": "En espera"
+              }
+            },
+            {
+              "value": "normal",
+              "label": {
+                "en": "Normal",
+                "fr": "Normal",
+                "de": "Normal",
+                "es": "Normal"
+              }
+            },
+            {
+              "value": "fault",
+              "label": {
+                "en": "Fault",
+                "fr": "Défaut",
+                "de": "Fehler",
+                "es": "Fallo"
+              }
+            },
+            {
+              "value": "checking",
+              "label": {
+                "en": "Checking",
+                "fr": "Vérification",
+                "de": "Prüfung",
+                "es": "Comprobación"
+              }
+            },
+            {
+              "value": "offline",
+              "label": {
+                "en": "Offline",
+                "fr": "Hors ligne",
+                "de": "Offline",
+                "es": "Sin conexión"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "status",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "New state (code)",
+            "fr": "Nouvel état (code)",
+            "de": "Neuer Zustand (Code)",
+            "es": "Nuevo estado (código)"
+          }
+        },
+        {
+          "key": "previous_status",
+          "type": "string",
+          "label": {
+            "en": "Previous state (code)",
+            "fr": "État précédent (code)",
+            "de": "Vorheriger Zustand (Code)",
+            "es": "Estado anterior (código)"
+          }
+        },
+        {
+          "key": "status_label",
+          "type": "string",
+          "label": {
+            "en": "New state (text)",
+            "fr": "Nouvel état (texte)",
+            "de": "Neuer Zustand (Text)",
+            "es": "Nuevo estado (texto)"
+          }
+        },
+        {
+          "key": "error_code",
+          "type": "string",
+          "label": {
+            "en": "Error code (0: none)",
+            "fr": "Code d'erreur (0 : aucun)",
+            "de": "Fehlercode (0: keiner)",
+            "es": "Código de error (0: ninguno)"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "get_solar_summary",
+      "label": {
+        "en": "Get the solar summary",
+        "fr": "Obtenir le bilan solaire",
+        "de": "Solarbilanz abrufen",
+        "es": "Obtener el balance solar"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "The last reading of an inverter, and a sentence ready to send in a message.",
+        "fr": "La dernière mesure d'un onduleur, et une phrase prête à envoyer dans un message.",
+        "de": "Die letzte Messung eines Wechselrichters und ein Satz, bereit für eine Nachricht.",
+        "es": "La última medida de un inversor y una frase lista para enviar en un mensaje."
+      },
+      "timeout_seconds": 10,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Inverter",
+            "fr": "Onduleur",
+            "de": "Wechselrichter",
+            "es": "Inversor"
+          },
           "required": true
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "summary",
+          "type": "string",
+          "label": {
+            "en": "Summary sentence",
+            "fr": "Phrase de bilan",
+            "de": "Bilanzsatz",
+            "es": "Frase de balance"
+          }
+        },
+        {
+          "key": "online",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Inverter online",
+            "fr": "Onduleur en ligne",
+            "de": "Wechselrichter online",
+            "es": "Inversor en línea"
+          }
+        },
+        {
+          "key": "power",
+          "type": "number",
+          "label": {
+            "en": "Production power (W)",
+            "fr": "Puissance de production (W)",
+            "de": "Produktionsleistung (W)",
+            "es": "Potencia de producción (W)"
+          }
+        },
+        {
+          "key": "yield_today",
+          "type": "number",
+          "label": {
+            "en": "Production today (kWh)",
+            "fr": "Production du jour (kWh)",
+            "de": "Produktion heute (kWh)",
+            "es": "Producción de hoy (kWh)"
+          }
+        },
+        {
+          "key": "grid_power",
+          "type": "number",
+          "label": {
+            "en": "Grid power (W, import +)",
+            "fr": "Puissance réseau (W, import +)",
+            "de": "Netzleistung (W, Bezug +)",
+            "es": "Potencia de red (W, importación +)"
+          }
+        },
+        {
+          "key": "battery_level",
+          "type": "number",
+          "label": {
+            "en": "Battery level (%)",
+            "fr": "Niveau de batterie (%)",
+            "de": "Batteriestand (%)",
+            "es": "Nivel de batería (%)"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "solar_overview",
+      "label": {
+        "en": "Solar overview",
+        "fr": "Vue solaire",
+        "de": "Solarübersicht",
+        "es": "Vista solar"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Production, grid exchange and battery of a Solplanet inverter, with the 24-hour curve.",
+        "fr": "Production, échange réseau et batterie d'un onduleur Solplanet, avec la courbe sur 24 h.",
+        "de": "Produktion, Netzaustausch und Batterie eines Solplanet-Wechselrichters, mit 24-h-Kurve.",
+        "es": "Producción, intercambio con la red y batería de un inversor Solplanet, con la curva de 24 h."
+      },
+      "icon": "sun",
+      "settings": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Inverter",
+            "fr": "Onduleur",
+            "de": "Wechselrichter",
+            "es": "Inversor"
+          }
+        },
+        {
+          "key": "show_chart",
+          "type": "boolean",
+          "label": {
+            "en": "Show the 24-hour curve",
+            "fr": "Afficher la courbe sur 24 h",
+            "de": "24-h-Kurve anzeigen",
+            "es": "Mostrar la curva de 24 h"
+          },
+          "default": true
+        },
+        {
+          "key": "show_status",
+          "type": "boolean",
+          "label": {
+            "en": "Show the status list",
+            "fr": "Afficher la liste d'état",
+            "de": "Statusliste anzeigen",
+            "es": "Mostrar la lista de estado"
+          },
+          "default": true
+        }
+      ]
     }
   ]
 }

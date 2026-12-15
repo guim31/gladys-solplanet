@@ -1,67 +1,148 @@
-# Template de démonstration
+# Solplanet
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+## Présentation
 
-## Ce que vous obtenez
+Cette intégration lit vos **onduleurs Solplanet** (AISWEI, aussi vendus sous les marques Rahvolt et
+VoltX) **sur votre réseau local**, par la clé Wi-Fi ou LAN Solplanet, sans le cloud. Elle publie un
+appareil Gladys par onduleur (production, compteurs d'énergie, tension et intensité de chaque
+entrée PV, température, état), un pour la **batterie** d'un onduleur hybride, et un pour le
+**compteur d'énergie** quand la clé en lit un (import et export réseau).
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+Elle est en **lecture seule** : l'intégration n'envoie jamais de réglage à la clé, à l'onduleur ni
+à la batterie.
+
+> **Développée sans le matériel : vos retours sont les bienvenus.** Le décodage suit l'intégration
+> Home Assistant `home-assistant-solplanet` et les vraies réponses publiées par ses utilisateurs,
+> mais il n'a jamais tourné face à une vraie clé. Signalez ce que vous voyez sur le forum Gladys ou
+> dans les issues GitHub.
+
+Cette intégration n'est pas affiliée à Solplanet ni à AISWEI.
+
+## Prérequis
+
+- Gladys Assistant **5.1.0** ou plus récent.
+- Un onduleur Solplanet avec sa **clé** (Wi-Fi ou LAN, par exemple Ai-Dongle BA1300-30,
+  B51312-30, ASW-WLAN-G1), branchée sur le même réseau que Gladys. Donnez à la clé une **adresse IP
+  fixe** dans votre box.
+- Gladys doit joindre la clé sur le **port TCP 443** (clés récentes, HTTPS) ou **8484** (plus
+  anciennes). Aucun identifiant, aucun compte cloud.
 
 ## Configuration
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+Ouvrez **Intégrations → Solplanet → Configuration** :
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+| Champ                | Ce qu'il faut saisir                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Adresse IP de la clé | L'adresse seule (`192.0.2.10`) : le port est trouvé tout seul. Plusieurs clés : séparez-les par des virgules.        |
+| Rafraîchissement     | Toutes les 30 s, toutes les minutes (par défaut), toutes les 2 ou 5 minutes.                                         |
+| Langue des textes    | Noms des appareils et fonctionnalités (figés à l'ajout), état de l'onduleur, textes des scènes. Français par défaut. |
 
-## Actions
+Cliquez ensuite sur **Tester la connexion** : pour chaque clé, elle indique le protocole trouvé
+(API V1 ou V2, HTTPS ou HTTP, port) et les onduleurs, batteries et compteur qu'elle sert. Les
+appareils trouvés apparaissent dans l'onglet **Découverte** : ajoutez-les à Gladys.
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+L'intégration essaie, dans cet ordre : V2 en HTTPS sur le port 443, V2 en HTTP sur le port 8484, V1
+en HTTP sur le port 8484, et garde le premier qui répond. Pour en imposer un, écrivez-le dans
+l'adresse : `https://192.0.2.10` ou `192.0.2.10:8484`.
 
-## Scènes
+**Ne surchargez pas la clé.** Elle est petite et l'application Solplanet la lit aussi :
+l'intégration n'envoie qu'une requête à la fois, et 60 secondes est la cadence conseillée par les
+utilisateurs de Solplanet. Chaque cycle fait une requête pour la liste des onduleurs, une par
+onduleur, une par batterie et une pour le compteur.
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+## Ce que montre chaque appareil
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
+**Onduleur** (`Solplanet <modèle> <fin du numéro de série>`) :
 
-## Tableau de bord
+| Fonctionnalité                  | Type Gladys                                     | Remarques                                                            |
+| ------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------- |
+| Puissance de production         | `energy-production-sensor` / `power`            | Sortie AC, W                                                         |
+| Puissance PV                    | `energy-production-sensor` / `power`            | Onduleurs hybrides seulement : puissance des panneaux, W             |
+| Production du jour              | `energy-production-sensor` / `daily-production` | kWh                                                                  |
+| Production totale               | `energy-production-sensor` / `index`            | kWh, ne recule jamais                                                |
+| Tension / intensité entrée PV n | `energy-sensor` / `voltage`, `current`          | Une paire par entrée déclarée par l'onduleur (les inutilisées à 0)   |
+| Température onduleur            | `device-temperature-sensor` / `decimal`         | °C                                                                   |
+| État de l'onduleur              | `text`                                          | En attente, Normal, Défaut (avec son code), Vérification, Hors ligne |
+| En ligne                        | `input` / `binary`                              | 0 la nuit, quand l'onduleur dort                                     |
 
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+**Batterie** d'un onduleur hybride (`Solplanet batterie <fin du numéro de série>`) : niveau de
+batterie (%), puissance de charge et puissance de décharge (W), index de charge et de décharge
+(kWh), température batterie, état de la batterie (au repos, en charge, en décharge, défaut). Le
+sens vient de l'état de la batterie : le signe de la puissance batterie de la clé n'est pas le même
+sur tous les firmwares.
+
+**Compteur d'énergie** (`Solplanet <nom du compteur>`) : puissance réseau (W, **import positif,
+export négatif**), index import réseau et index export réseau (kWh). Les index sont des
+fonctionnalités `grid-sensor` : Gladys ne compte pas le compteur Solplanet comme un consommateur à
+côté de votre compteur principal.
+
+Les valeurs inconnues (les marqueurs « tout à 1 » de la clé) ne sont jamais publiées. Un compteur
+cumulé n'est jamais publié à 0 ni en dessous de sa dernière valeur (une clé qui redémarre répond
+des zéros un instant).
+
+## Widget
+
+**Vue solaire** : la production instantanée et du jour, l'échange avec le réseau (avec un
+compteur), le niveau de batterie et sa puissance de charge ou de décharge (hybrides), la courbe sur
+24 h de la production et du réseau, et une liste d'état (soutirage ou injection, batterie, état de
+l'onduleur, heure de la dernière mesure). Réglages : l'onduleur (une batterie ou un compteur de la
+même clé convient aussi), et un interrupteur pour la courbe et pour la liste d'état.
+
+## Déclencheur de scène
+
+**L'état de l'onduleur a changé** : se déclenche quand un onduleur passe dans un autre état : En
+attente, Normal, Défaut, Vérification, ou **Hors ligne** (la clé ou l'onduleur ne répond plus, ce
+qui arrive chaque nuit sur la plupart des installations). Filtrez sur l'onduleur et sur les nouveaux
+états. Variables : `status`, `previous_status`, `status_label` (dans la langue de la configuration)
+et `error_code` (0 s'il n'y en a pas).
+
+## Action de scène
+
+**Obtenir le bilan solaire** : la dernière mesure d'un onduleur, sans requête à la clé. Sorties :
+une phrase toute faite (`summary`), `online`, `power` (W), `yield_today` (kWh), `grid_power` (W,
+import positif, 0 sans compteur) et `battery_level` (%, 0 sans batterie).
+
+## Exemples de scènes
+
+- Chaque soir à 21 h, **Obtenir le bilan solaire**, puis envoyer `summary` dans un message.
+- **L'état de l'onduleur a changé** vers **Défaut** : envoyer un message avec `status_label` et
+  `error_code`.
+- Avec le compteur : quand la puissance réseau passe sous −1500 W (injection), lancer le
+  chauffe-eau.
+
+## Appareils pris en charge
+
+Onduleurs Solplanet monophasés, triphasés et hybrides derrière une clé Solplanet, API V1 ou V2. La
+batterie demande une clé V2 (l'API V1 ne la sert pas). Un second compteur (sous-compteur) n'est pas
+lu. Le compteur prend le nom que lui donne la clé (par exemple EASTRON SDM230).
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+- **Aucune réponse** : vérifiez l'adresse, que la clé est sur le même réseau ou VLAN que Gladys (le
+  Wi-Fi invité l'isole), et que le port 443 ou 8484 est joignable. Une clé alimentée par l'onduleur
+  s'éteint la nuit : testez en journée.
+- **L'onduleur n'apparaît pas avant le lever du soleil** : certaines clés listent un onduleur
+  fantôme jusqu'au réveil de l'onduleur. L'intégration l'ignore et ajoute l'onduleur à la première
+  vraie mesure.
+- **Répond, mais pas comme une clé Solplanet** : un autre appareil a cette adresse, ou le firmware
+  parle une autre API. Ouvrez une issue avec la réponse de `https://<adresse>/getdev.cgi?device=2`.
+- **Mesures lentes ou manquantes** : choisissez un rafraîchissement plus lent, et évitez que
+  d'autres outils lisent la clé en même temps.
+- Journaux détaillés : réglez `LOG_LEVEL=debug` pour l'intégration.
+
+## Limites
+
+- Lecture seule : pas de mode batterie, pas de plages horaires, pas de limitation de puissance.
+- Local seulement : une clé qui ne parle qu'au cloud Solplanet ne peut pas être lue.
+- Aucune consommation de la maison n'est calculée : elle serait fausse quand les mesures arrivent
+  à des moments différents.
+- Les compteurs journaliers du compteur, les tensions AC et la fréquence ne sont pas publiés.
+- Développée sans le matériel : les échelles des champs viennent de l'intégration Home Assistant et
+  n'ont pas été vérifiées face à une vraie clé.
+
+## Crédits
+
+L'API de la clé, les noms et les échelles des champs viennent de
+[zbigniewmotyka/home-assistant-solplanet](https://github.com/zbigniewmotyka/home-assistant-solplanet)
+et de sa reprise maintenue
+[calvinbui/home-assistant-solplanet](https://github.com/calvinbui/home-assistant-solplanet) (MIT).

@@ -30,6 +30,22 @@ Gladys before reporting a problem.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+What the integration handles:
+
+- **Secrets**: none. The Solplanet dongle has no login on its local
+  interface, and the integration uses no cloud account.
+- **`/data`** (`solplanet-state.json`): per configured dongle, the protocol it
+  answers (API version, scheme, port), the serial number, model and firmware of
+  each inverter, the features shown for the inverters, batteries and meter, the
+  meter serial and name; the last value of each cumulative counter.
+- **Network**: the dongles on the local network only, over HTTPS on port 443
+  (their certificate is self-signed, so it is not verified) or plain HTTP on
+  port 8484. The integration only reads (`getdev.cgi`, `getdevdata.cgi`, and
+  the V1 equivalents): it never calls `setting.cgi` nor `fdbg.cgi`, so nothing
+  is written to the dongle, the inverter or the battery.
+- **Logs**: the address of the dongle and the last four characters of a serial
+  number at most.
+
 Out of scope: Gladys Assistant itself (see its
 [security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+and the Solplanet dongles, inverters and batteries the integration talks to.

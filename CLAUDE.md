@@ -31,16 +31,24 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+index.js                          SDK wiring only: registerHandlers(gladys), connect()
+src/app.js                        every SDK handler, registered before connect(); waits for the hub
+src/hub.js                        SolplanetHub: dongles, own polling timer, protocol detection,
+                                  devices, states, transports, scene event, connection status,
+                                  "Test the connection"
+src/solplanet/client.js           dongle HTTP(S) client: address parsing, protocol detection
+                                  (V2 https 443, V2 http 8484, V1 http 8484), one request at a time
+src/solplanet/decode.js           answers -> readings: scales, "no value" markers, placeholder
+src/devices.js                    inverter / battery / meter devices, feature specs, states
+src/widgets.js                    dashboard widget `solar_overview`
+src/scenes.js                     scene action `get_solar_summary` (trigger fired by the hub)
+src/i18n.js                       every text produced by the container, en/fr/de/es; ActionFailure
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
+src/store.js, src/issues.js       /data persistence; failures logged once
 gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys, same sections
+test/                             node --test, SDK fake Gladys, fake dongles on 127.0.0.1
+test/fixtures/solplanet/          dongle answers (home-assistant-solplanet issues, MIT), serials invented
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -78,8 +86,8 @@ test/                             node --test, against the SDK's fake Gladys (in
   `type: "provider"`: 5.1.0). `test/manifest.test.js` ties the manifest to the
   code (defaults, action, scene and widget handlers): change both sides
   together.
-- **User-facing text** is bilingual (English and French): action messages,
-  manifest texts, and `docs/en.md` / `docs/fr.md`, kept in sync.
+- **User-facing text** is in English, French, German and Spanish: action
+  messages, manifest texts, and `docs/{en,fr,de,es}.md`, kept in sync.
 - **Style.** Prettier formats, ESLint catches mistakes. Comments explain why,
   in English. Tests never touch the network.
 
@@ -259,3 +267,42 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## Solplanet : propre à cette intégration
+
+**API locale de la clé** (pas d'identifiant). Trois accès, essayés dans cet ordre comme la reprise
+maintenue de l'intégration HA (`calvinbui/home-assistant-solplanet`) : V2 en HTTPS sur 443
+(certificat auto-signé, `rejectUnauthorized: false`), V2 en HTTP sur 8484, V1 en HTTP sur 8484.
+V2 : `getdev.cgi?device=2` (liste `inv[]`), `getdevdata.cgi?device=2&sn=` (onduleur), `device=4&sn=`
+(batterie d'un hybride : `mty` 11 à 20 ou série `BE…`), `getdevdata.cgi?device=3` (compteur),
+`getdev.cgi?device=3` (nom et série du compteur). V1 : `invinfo.cgi`, `invdata.cgi?sn=`,
+`emeter.cgi`, `pwrlim.cgi`, sans batterie. Le protocole trouvé est gardé dans `/data` ; trois refus
+(`DongleError`) de suite relancent la détection. **Lecture seule** : jamais `setting.cgi` ni
+`fdbg.cgi` (Modbus). La clé est petite : une requête à la fois par clé (file dans le client), 60 s
+par défaut.
+
+**Échelles** (dataclasses de l'intégration HA) : `pac` W, `etd`/`eto` 0,1 kWh, `tmp` 0,1 °C, `vpv`
+0,1 V, `ipv` 0,01 A, `flg` état (0 attente, 1 normal, 2 défaut, 4 vérification), `err` code ;
+batterie `soc` %, `pb` W, `bst` (1 repos, 2 charge, 3 décharge, 4 défaut), `tb` 0,1 °C, `ebi`/`ebo`
+0,1 kWh, `ppv` W ; compteur `pac` W (import +), `iet`/`oet` 0,1 kWh. Valeur absente = marqueur
+« tout à 1 » (0xFFFF, 0xFFFFFFFF) ou −32768 : jamais publiée. **Le signe de `pb` n'est pas
+documenté** (la reprise HA le dit) : le sens vient de `bst`, `pb` ne donne que la valeur absolue.
+Sur l'échantillon réel #89, `ipv` paraît incohérent avec `pac` : la puissance PV par entrée n'est
+donc pas calculée (V × A), seules tension et intensité sont publiées.
+
+**Nuit** (#100 de l'intégration HA) : avant le lever du soleil, certaines clés listent un onduleur
+fantôme (série d'un ancien onduleur, `model` et `msw` vides, `mty` 0) et répondent 404 sur ses
+données : il est ignoré (`parseInverterList`). Un onduleur listé mais en 404 est « hors ligne ».
+Statut de connexion resté vrai dès qu'un appareil est connu. Le déclencheur ne passe à `offline`
+qu'après deux cycles hors ligne de suite (un raté isolé n'est pas un changement d'état), et un
+démarrage de nuit n'amorce pas l'état. Après la liste, une requête ratée ne coûte que son appareil ;
+si toutes ratent (clé à moitié morte), le cycle échoue et un avertissement part.
+
+**Identifiants** : `inverter:<série>`, `battery:<série de l'onduleur>`, `meter:<série du compteur>`
+ou, si la clé ne la donne pas (V1), la série du premier onduleur, figée dans `/data`. Jamais
+l'adresse IP : changer d'adresse garde les appareils.
+
+**Tests** : faux dongle = vrai serveur HTTP sur 127.0.0.1 (`test/helpers/fakeDongle.js`) ; une
+adresse avec port sans schéma n'essaie que HTTP (V2 puis V1), ce qui permet aux tests d'éviter
+HTTPS. Le HTTPS est couvert par un transport injecté. `fake.lastState()` renvoie la valeur (ou le
+texte), pas l'état ; `fake.sceneAction` renvoie `data.outputs`.

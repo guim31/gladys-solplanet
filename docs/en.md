@@ -1,61 +1,140 @@
-# Demo Devices Template
+# Solplanet
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+## Overview
 
-## What you get
+This integration reads your **Solplanet inverters** (AISWEI, also sold as Rahvolt and VoltX) **on
+your local network**, through the Solplanet Wi-Fi or LAN dongle, without the cloud. It publishes
+one Gladys device per inverter (production, energy counters, voltage and current of each PV
+input, temperature, state), one for the **battery** of a hybrid inverter, and one for the
+**energy meter** when the dongle reads one (grid import and export).
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+It is **read only**: the integration never sends a setting to the dongle, the inverter or the
+battery.
+
+> **Developed without the hardware: feedback welcome.** The decoding follows the Home Assistant
+> integration `home-assistant-solplanet` and real answers its users published, but it was never run
+> against a real dongle. Report what you see on the Gladys forum or in the GitHub issues.
+
+This integration is not affiliated with Solplanet or AISWEI.
+
+## Requirements
+
+- Gladys Assistant **5.1.0** or later.
+- A Solplanet inverter with its **smart dongle** (Wi-Fi or LAN, for example Ai-Dongle BA1300-30,
+  B51312-30, ASW-WLAN-G1), connected to the same network as Gladys. Give the dongle a **fixed IP
+  address** in your router.
+- Gladys must reach the dongle on **TCP port 443** (recent dongles, HTTPS) or **8484** (older
+  ones). No login, no cloud account.
 
 ## Configuration
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+Open **Integrations → Solplanet → Configuration**:
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+| Field                 | What to enter                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Dongle IP address     | The address only (`192.0.2.10`): the port is found automatically. Several dongles: separate them with commas. |
+| Refresh               | Every 30 s, every minute (default), every 2 or 5 minutes.                                                     |
+| Language of the texts | Device and feature names (frozen when the device is added), inverter state, scene texts. French by default.   |
 
-## Actions
+Then click **Test the connection**: for each dongle, it tells the protocol found (API V1 or V2,
+HTTPS or HTTP, port) and the inverters, batteries and meter it serves. The devices found appear in
+the **Discovery** tab: add them to Gladys.
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+The integration tries, in this order: V2 over HTTPS on port 443, V2 over HTTP on port 8484, V1 over
+HTTP on port 8484, and keeps the first that answers. To force one, write it in the address:
+`https://192.0.2.10` or `192.0.2.10:8484`.
 
-## Scenes
+**Do not overload the dongle.** It is small and the Solplanet app reads it too: the integration
+sends one request at a time, and 60 seconds is the cadence Solplanet users recommend. Each cycle
+makes one request for the inverter list, one per inverter, one per battery and one for the meter.
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+## What each device shows
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+**Inverter** (`Solplanet <model> <end of the serial number>`):
 
-## Dashboard
+| Feature                      | Gladys type                                     | Notes                                                        |
+| ---------------------------- | ----------------------------------------------- | ------------------------------------------------------------ |
+| Production power             | `energy-production-sensor` / `power`            | AC output, W                                                 |
+| PV power                     | `energy-production-sensor` / `power`            | Hybrid inverters only: power of the panels, W                |
+| Production today             | `energy-production-sensor` / `daily-production` | kWh                                                          |
+| Total production             | `energy-production-sensor` / `index`            | kWh, never goes back                                         |
+| PV input n voltage / current | `energy-sensor` / `voltage`, `current`          | One pair per input the inverter reports (unused ones read 0) |
+| Inverter temperature         | `device-temperature-sensor` / `decimal`         | °C                                                           |
+| Inverter state               | `text`                                          | Waiting, Normal, Fault (with its code), Checking, Offline    |
+| Online                       | `input` / `binary`                              | 0 at night, when the inverter sleeps                         |
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+**Battery** of a hybrid inverter (`Solplanet battery <end of the serial number>`): battery level
+(%), charge power and discharge power (W), charge and discharge indexes (kWh), battery temperature,
+battery state (idle, charging, discharging, fault). The direction comes from the battery state:
+the sign of the dongle's battery power is not the same on every firmware.
+
+**Energy meter** (`Solplanet <meter name>`): grid power (W, **import positive, export negative**),
+grid import index and grid export index (kWh). The indexes are `grid-sensor` features: Gladys does
+not count the Solplanet meter as a consumer next to your household meter.
+
+Unknown values (the all-ones markers of the dongle) are never published. A cumulative counter is
+never published at 0 nor lower than its last value (a dongle restarting answers zeros for a
+moment).
+
+## Widget
+
+**Solar overview**: the production now and today, the grid exchange (with a meter), the battery
+level and its charge or discharge power (hybrids), the 24-hour curve of production and grid, and a
+status list (importing or exporting, battery, inverter state, time of the last reading). Settings:
+the inverter (a battery or a meter of the same dongle also works), and a switch for the curve and
+for the status list.
+
+## Scene trigger
+
+**Inverter state changed**: fires when an inverter goes to another state: Waiting, Normal, Fault,
+Checking, or **Offline** (the dongle or the inverter stops answering, which happens every night on
+most installations). Filter on the inverter and on the new states. Variables: `status`,
+`previous_status`, `status_label` (in the language of the configuration) and `error_code` (0 when
+none).
+
+## Scene action
+
+**Get the solar summary**: the last reading of an inverter, without a request to the dongle.
+Outputs: a ready-made sentence (`summary`), `online`, `power` (W), `yield_today` (kWh),
+`grid_power` (W, import positive, 0 without a meter) and `battery_level` (%, 0 without a battery).
+
+## Scene examples
+
+- Every evening at 21:00, **Get the solar summary**, then send `summary` in a message.
+- **Inverter state changed** to **Fault**: send a message with `status_label` and `error_code`.
+- With the meter: when the grid power goes below −1500 W (export), start the water heater.
+
+## Supported devices
+
+Single-phase, three-phase and hybrid Solplanet inverters behind a Solplanet dongle, API V1 or V2.
+The battery needs a V2 dongle (the V1 API does not serve it). A second meter (sub-meter) is not
+read. The meter takes the name the dongle gives it (for example EASTRON SDM230).
 
 ## Troubleshooting
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+- **No answer**: check the address, that the dongle is on the same network or VLAN as Gladys
+  (guest Wi-Fi isolates it), and that port 443 or 8484 is reachable. A dongle powered by the
+  inverter goes off at night: test during the day.
+- **The inverter does not appear before sunrise**: some dongles list a placeholder until the
+  inverter wakes up. The integration ignores it and adds the inverter at the first real reading.
+- **Answers, but not like a Solplanet dongle**: another device has this address, or the firmware
+  speaks another API. Open an issue with the answer of `https://<address>/getdev.cgi?device=2`.
+- **Slow or missing readings**: choose a slower refresh, and avoid other tools reading the dongle
+  at the same time.
+- Detailed logs: set `LOG_LEVEL=debug` for the integration.
+
+## Limits
+
+- Read only: no battery mode, no schedule, no power limit.
+- Local only: a dongle that only talks to the Solplanet cloud cannot be read.
+- No house consumption is computed: it would be wrong when the readings arrive at different times.
+- The meter's daily counters, the AC voltages and the frequency are not published.
+- Developed without the hardware: the field scales come from the Home Assistant integration and
+  were not checked against a real dongle.
+
+## Credits
+
+The dongle API, the field names and scales come from
+[zbigniewmotyka/home-assistant-solplanet](https://github.com/zbigniewmotyka/home-assistant-solplanet)
+and its maintained fork
+[calvinbui/home-assistant-solplanet](https://github.com/calvinbui/home-assistant-solplanet) (MIT).

@@ -1,45 +1,64 @@
 // -----------------------------------------------------------------------------
-// Integration configuration.
-//
-// The configuration is filled in by the user in Gladys, from the `config_schema`
-// declared in `gladys-assistant-integration.json`. The SDK fetches it for you
-// (`gladys.getConfig()`) and notifies you of every change through
-// `gladys.onConfigUpdated()`.
-//
-// This module only provides defaults and normalizes the received object, so the
-// rest of the code never has to deal with `undefined`.
+// Configuration: defaults (mirroring the manifest `config_schema`) and
+// normalization of what the Gladys form sends (strings, empty values).
+// test/manifest.test.js keeps both sides in sync.
 // -----------------------------------------------------------------------------
 
-// Defaults: they MUST stay consistent with the `default` values declared in the
-// `config_schema` of the manifest.
+import { parseAddress } from './solplanet/client.js';
+
+export const LANGUAGES = ['en', 'fr', 'de', 'es'];
+
+// Seconds between two reads. 60 s is what the Home Assistant integration
+// uses and recommends: the dongle is small, and the Solplanet app reads it too.
+export const INTERVALS = ['30', '60', '120', '300'];
+
 export const DEFAULT_CONFIG = {
-  latitude: 48.8566, // Paris
-  longitude: 2.3522,
-  unit: 'celsius', // 'celsius' | 'fahrenheit'
-  // Seconds between two reads of the polled sensors. Gladys polls at most once
-  // a minute: slower intervals are applied by skipping polls (see
-  // createPoller in src/devices/index.js).
-  poll_frequency: 300,
-  // Reserved key (NOT in config_schema): because the manifest declares both
-  // 'local' and 'cloud' in its `transports` field, Gladys shows a standard
-  // "Prefer the local connection" toggle and sends the user's choice here.
-  // Read-only for the integration; defaults to true.
-  GLADYS_PREFER_LOCAL: true,
+  hosts: '',
+  interval: '60',
+  language: 'fr',
+};
+
+const list = (value) =>
+  String(value ?? '')
+    .split(/[,;\s]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+const pick = (value, allowed, fallback) => {
+  const text = value === undefined || value === null ? '' : String(value).trim();
+  return allowed.includes(text) ? text : fallback;
 };
 
 /**
- * Merge the user config with the defaults.
- * @param {Record<string, unknown>} raw config returned by the SDK
+ * @param {object} [raw] the config Gladys sends
+ * @returns {{
+ *   dongles: Array<{ id: string, address: object }>,
+ *   invalidHosts: string[],
+ *   intervalMs: number,
+ *   language: string,
+ * }}
  */
 export function normalizeConfig(raw = {}) {
+  const config = { ...DEFAULT_CONFIG, ...(raw ?? {}) };
+  const dongles = [];
+  const invalidHosts = [];
+  for (const input of list(config.hosts)) {
+    const address = parseAddress(input);
+    if (!address) {
+      invalidHosts.push(input);
+      continue;
+    }
+    if (!dongles.some((dongle) => dongle.id === address.key)) {
+      dongles.push({ id: address.key, address });
+    }
+  }
   return {
-    ...DEFAULT_CONFIG,
-    ...raw,
-    // Force the types: config may arrive as strings from a form.
-    latitude: Number(raw.latitude ?? DEFAULT_CONFIG.latitude),
-    longitude: Number(raw.longitude ?? DEFAULT_CONFIG.longitude),
-    poll_frequency: Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency),
-    // The preference is a boolean; anything but an explicit false means true.
-    GLADYS_PREFER_LOCAL: raw.GLADYS_PREFER_LOCAL !== false,
+    dongles,
+    invalidHosts,
+    intervalMs: Number(pick(config.interval, INTERVALS, DEFAULT_CONFIG.interval)) * 1000,
+    language: pick(config.language, LANGUAGES, DEFAULT_CONFIG.language),
   };
 }
+
+/** True when there is something to read. */
+export const isConfigured = (config) => Boolean(config?.dongles.length);
